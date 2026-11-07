@@ -7,6 +7,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 struct SimConfig {
     double gm{3.986004418e14};
@@ -16,6 +17,15 @@ struct SimConfig {
 
 struct OrbitalState {
     double x{6.778137e6}, y{0.0}, vx{0.0}, vy{7.6686e3};
+
+    [[nodiscard]] bool is_finite() const noexcept {
+        const std::array<double, 4> comps{x, y, vx, vy};
+        return std::all_of(comps.begin(), comps.end(), [](double v) { return std::isfinite(v); });
+    }
+
+    [[nodiscard]] double radius_squared() const noexcept {
+        return x * x + y * y;
+    }
 
     static std::array<double, 2> accel(double px, double py, double gm) {
         const double r2 = px * px + py * py;
@@ -44,38 +54,61 @@ struct OrbitalState {
     }
 };
 
+namespace {
+
+void validate_parameters(const SimConfig& cfg, const OrbitalState& state) {
+    if (!std::isfinite(cfg.dt) || !std::isfinite(cfg.gm) || !state.is_finite()
+        || cfg.gm < 0.0 || cfg.gm > 1e20 || cfg.dt <= 0.0 || cfg.dt > 60.0
+        || cfg.nsteps < 0 || cfg.nsteps > 1000000 || state.radius_squared() <= 0.0) {
+        throw std::runtime_error("invalid simulation parameters");
+    }
+}
+
+std::pair<SimConfig, OrbitalState> parse_input(std::string input) {
+    constexpr SimConfig defaults{};
+    SimConfig cfg = defaults;
+    OrbitalState state{};
+    const auto newline = input.find('\n');
+    if (newline != std::string::npos
+        && input.find_first_not_of(" \t\r\n", newline) != std::string::npos) {
+        throw std::runtime_error("expected one input line");
+    }
+    if (input.find_first_not_of(" \t\r\n") != std::string::npos) {
+        std::replace(input.begin(), input.end(), 'D', 'E');
+        std::replace(input.begin(), input.end(), 'd', 'e');
+        std::istringstream fields{input};
+        std::string extra;
+        if (!(fields >> cfg.nsteps >> cfg.dt >> cfg.gm >> state.x >> state.y >> state.vx >> state.vy)
+            || (fields >> extra)) {
+            throw std::runtime_error("expected: steps dt gm x y vx vy");
+        }
+    }
+    validate_parameters(cfg, state);
+    return {cfg, state};
+}
+
+OrbitalState propagate(const SimConfig& cfg, OrbitalState state) {
+    for (int i = 0; i < cfg.nsteps; ++i) {
+        state.rk4_step(cfg);
+    }
+    if (!state.is_finite()) {
+        throw std::runtime_error("non-finite result");
+    }
+    return state;
+}
+
+}  // namespace
+
 int main() {
     try {
-        constexpr SimConfig defaults{};
-        SimConfig cfg = defaults;
-        OrbitalState state{};
-        std::string input{std::istreambuf_iterator<char>{std::cin}, {}};
-        const auto newline = input.find('\n');
-        if (newline != std::string::npos && input.find_first_not_of(" \t\r\n", newline) != std::string::npos) {
-            throw std::runtime_error("expected one input line");
-        }
-        if (input.find_first_not_of(" \t\r\n") != std::string::npos) {
-            std::replace(input.begin(), input.end(), 'D', 'E');
-            std::replace(input.begin(), input.end(), 'd', 'e');
-            std::istringstream fields{input};
-            std::string extra;
-            if (!(fields >> cfg.nsteps >> cfg.dt >> cfg.gm >> state.x >> state.y >> state.vx >> state.vy)
-                || (fields >> extra)) { throw std::runtime_error("expected: steps dt gm x y vx vy"); }
-        }
-        const std::array values{cfg.dt, cfg.gm, state.x, state.y, state.vx, state.vy};
-        if (!std::all_of(values.begin(), values.end(), [](double v) { return std::isfinite(v); })
-            || cfg.gm < 0.0 || cfg.gm > 1e20 || cfg.dt <= 0.0 || cfg.dt > 60.0
-            || cfg.nsteps < 0 || cfg.nsteps > 1000000 || state.x * state.x + state.y * state.y <= 0.0) {
-            throw std::runtime_error("invalid simulation parameters");
-        }
-        for (int i = 0; i < cfg.nsteps; ++i) { state.rk4_step(cfg); }
-        const std::array result{state.x, state.y, state.vx, state.vy};
-        if (!std::all_of(result.begin(), result.end(), [](double v) { return std::isfinite(v); })) {
-            throw std::runtime_error("non-finite result");
-        }
+        const std::string input{std::istreambuf_iterator<char>{std::cin}, {}};
+        const auto [cfg, initial] = parse_input(input);
+        const OrbitalState final_state = propagate(cfg, initial);
         std::cout << std::scientific << std::uppercase << std::setprecision(17)
-                  << state.x << ' ' << state.y << ' ' << state.vx << ' ' << state.vy << '\n';
+                  << final_state.x << ' ' << final_state.y << ' '
+                  << final_state.vx << ' ' << final_state.vy << '\n';
     } catch (const std::exception& error) {
-        std::cerr << error.what() << '\n'; return 2;
+        std::cerr << error.what() << '\n';
+        return 2;
     }
 }

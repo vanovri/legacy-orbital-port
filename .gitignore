@@ -1,6 +1,12 @@
 build/
+target/
+Cargo.lock
 __pycache__/
 *.pyc
 .venv/
 dist/
 reports/local-*
+.coverage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

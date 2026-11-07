@@ -1,0 +1,11 @@
+[package]
+name = "legacy-orbital-port"
+version = "0.1.0"
+edition = "2021"
+description = "Planar two-body RK4 orbital solver port for differential parity verification"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "orbital_solver"
+path = "orbital_solver.rs"
