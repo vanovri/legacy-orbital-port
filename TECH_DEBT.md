@@ -1,55 +1,68 @@
-# Technical Debt & Performance Ledger — `legacy-orbital-port`
+# Legacy orbital port technical debt
 
-All items below are verified against the current repository source files on disk with exact 1-based line numbers. Production code has not been speculatively modified.
+Crosschecked 2026-11-08. Diffs are complete proposals against current source and have not been applied. Numerical parity remains a local software check, not physical orbit validation.
 
----
+## 1. Use the existing bounded executor for invalid-input checks
 
-## 1. Sequential Execution of 42 Subprocess Invocations in `_verify_invalid_inputs`
+Location: `verify_parity.py:429-448` and caller `verify_parity.py:517`.
 
-- **Location**: `verify_parity.py` (lines `429-432`)
-- **Category**: Concurrency & Subprocess Throughput
-- **Severity**: Medium
+The referee already owns three worker threads, but invalid-input checks run all three languages and fourteen payloads serially. Parallelize across languages while preserving each language's payload order and deterministic report ordering. The optional default keeps direct callers compatible.
 
-### Technical Analysis & Impact
-`verify()` (`verify_parity.py:512-520`) already maintains a `ThreadPoolExecutor(max_workers=3)` block, yet `_verify_invalid_inputs(binaries)` (`lines 429-448`) spawns `3 * 14 = 42` separate OS processes serially on the main thread, and `_evaluate_physics_gates` (`lines 399-417`) likewise spawns `15` sequential processes instead of dispatching across the active `executor`.
-
-### Proposed Patch (`diff`)
 ```diff
 --- a/verify_parity.py
 +++ b/verify_parity.py
-@@ -426,7 +426,10 @@
+@@ -426,9 +426,10 @@
      return physical
  
  
 -def _verify_invalid_inputs(binaries: Mapping[str, Path]) -> list[InvalidInputEntry]:
+-    rejected: list[InvalidInputEntry] = []
+-    for lang, binary in binaries.items():
 +def _verify_invalid_inputs(
-+    binaries: Mapping[str, Path],
-+    executor: ThreadPoolExecutor | None = None,
++    binaries: Mapping[str, Path], executor: ThreadPoolExecutor | None = None
 +) -> list[InvalidInputEntry]:
-     rejected: list[InvalidInputEntry] = []
-     for lang, binary in binaries.items():
++    def check_language(lang: str, binary: Path) -> InvalidInputEntry:
          for payload in INVALID_PAYLOADS:
+             try:
+                 result = subprocess.run(
+@@ -444,8 +445,12 @@
+                 raise RuntimeError(f"Invalid-input check timed out for {lang}") from exc
+             if result.returncode == 0:
+                 raise AssertionError(f"Accepted invalid input: {lang}: {payload}")
+-        rejected.append({"language": lang, "rejected_cases": len(INVALID_PAYLOADS)})
+-    return rejected
++        return {"language": lang, "rejected_cases": len(INVALID_PAYLOADS)}
++
++    if executor is None:
++        return [check_language(lang, binary) for lang, binary in binaries.items()]
++    futures = [executor.submit(check_language, lang, binary) for lang, binary in binaries.items()]
++    return [future.result() for future in futures]
+ 
+ 
+ def _verify_supplied_bug_gate(
+@@ -514,7 +519,7 @@
+         baseline = rows[5]["states"]
+         _verify_baseline_determinism(binaries, baseline)
+         physical = _evaluate_physics_gates(binaries, baseline, case_list)
+-        rejected = _verify_invalid_inputs(binaries)
++        rejected = _verify_invalid_inputs(binaries, executor)
+         supplied_bug = _verify_supplied_bug_gate(binaries, fixture_source)
+         trajectory = _sample_trajectory(binaries, executor)
+ 
 ```
 
-### Verification
-Run `C:\Python314\python.exe -m pytest -q`.
+Validation: Compare rejected counts and exception behavior against the serial implementation. Assert at most three compiler/solver checks run concurrently and every spawned subprocess retains its 15-second timeout. Run the full native parity suite.
 
----
+## 2. Reuse identical scenario checkpoints during trajectory sampling
 
-## 2. Redundant Re-Execution of Checkpoint Steps (`0`, `100`, `1000`, `10000`) in `_sample_trajectory`
+Location: `verify_parity.py:491-502` and `verify_parity.py:513-519`.
 
-- **Location**: `verify_parity.py` (lines `491-498`)
-- **Category**: Redundant Subprocess Spawning
-- **Severity**: Medium
+Trajectory sampling repeats default-input states already present in the scenario results. The earlier proposal added a cache argument but never supplied it. This proposal includes both lookup and caller wiring. It caches only scenarios whose initial state, gm and dt match the trajectory defaults, preserving the independent baseline determinism and supplied-defect gates.
 
-### Technical Analysis & Impact
-`_evaluate_scenarios` already computes the exact default orbital state at `steps in (0, 1, 10, 100, 1000, 10000)` (`scenarios()[0..5]`), and `_verify_supplied_bug_gate` recomputes `steps=1000` again (`line 476`), before `_sample_trajectory` (`lines 491-502`) spawns 12 additional processes for `step in (0, 100, 1000, 10000)`.
-
-### Proposed Patch (`diff`)
 ```diff
 --- a/verify_parity.py
 +++ b/verify_parity.py
-@@ -491,11 +491,16 @@
+@@ -491,11 +491,14 @@
  def _sample_trajectory(
      binaries: Mapping[str, Path],
      executor: ThreadPoolExecutor,
@@ -59,15 +72,28 @@ Run `C:\Python314\python.exe -m pytest -q`.
      for step in range(0, 10001, 100):
          case = Scenario("trajectory", steps=step)
 -        states = _execute_parallel(binaries, case, executor)
-+        states = (
-+            cached_checkpoints[step]
-+            if cached_checkpoints and step in cached_checkpoints
-+            else _execute_parallel(binaries, case, executor)
-+        )
++        states = (cached_checkpoints or {}).get(step)
++        if states is None:
++            states = _execute_parallel(binaries, case, executor)
          for lang in ("rust", "cpp"):
              compare(states["fortran"], states[lang])
          trajectory.append({"step": step, "time_s": step * case.dt, "states": states})
+@@ -516,7 +519,14 @@
+         physical = _evaluate_physics_gates(binaries, baseline, case_list)
+         rejected = _verify_invalid_inputs(binaries)
+         supplied_bug = _verify_supplied_bug_gate(binaries, fixture_source)
+-        trajectory = _sample_trajectory(binaries, executor)
++        default_case = Scenario("trajectory")
++        checkpoint_cache = {
++            case.steps: row["states"]
++            for case, row in zip(case_list, rows)
++            if case.dt == default_case.dt and case.gm == default_case.gm
++            and case.state == default_case.state
++        }
++        trajectory = _sample_trajectory(binaries, executor, checkpoint_cache)
+ 
+     return {
+         "schema_version": 1,
 ```
 
-### Verification
-Run `C:\Python314\python.exe -m pytest -q`.
+Validation: Compare the entire trajectory report with the uncached implementation. Use a fake execute function to count avoided calls and verify a different initial state, gm or dt is never reused. Native numerical gate results must remain identical.

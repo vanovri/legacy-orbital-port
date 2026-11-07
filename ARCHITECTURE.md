@@ -1,5 +1,7 @@
 # Architecture — `legacy-orbital-port`
 
+Crosschecked 2026-11-08 against the current working tree.
+
 ## 1. System Context & Data Flow (`graph TD`)
 ```mermaid
 graph TD
