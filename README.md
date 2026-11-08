@@ -27,7 +27,7 @@ On Windows, use an installed WSL distribution with the Linux toolchains, or inst
 native GNU/Rust toolchains on PATH and use `python`. Example with WSL Ubuntu:
 
 ```powershell
-wsl -d Ubuntu-26.04 -- bash -lc 'cd /mnt/c/Users/ardhy/Projects/legacy-orbital-port && python3 verify_parity.py'
+wsl -d Ubuntu-26.04 -- bash -lc 'python3 verify_parity.py'
 ```
 
 `FC`, `CXX`, and `RUSTC` may point to individual compiler executables. Optimized mode

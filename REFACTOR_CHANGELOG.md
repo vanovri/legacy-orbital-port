@@ -2,7 +2,7 @@
 
 ## 1. Branch & Git Safety Summary
 
-- **Repository Path:** `C:\Users\ardhy\Projects\legacy-orbital-port`
+- **Repository Path:** `.`
 - **Original Branch:** `main` (base commit `6a0ef64`)
 - **Pre-Refactor Stash Backup:** `stash@{0}: On main: pre-refactor-backup-snapshot` (untracked pre-existing working tree files safely preserved prior to branching)
 - **Refactor Branch:** `codex/auto-refactor-and-tests`
@@ -82,9 +82,9 @@
 
 | Check | Command | Exit Code | Result |
 | :--- | :--- | :---: | :--- |
-| **Pytest + Coverage** | `C:\Users\ardhy\Projects\legacy-orbital-port\.venv\Scripts\python.exe -m pytest --cov=. --cov-report=term-missing` | `0` | 26 passed, 99% total coverage |
-| **Unittest Discovery (CI)** | `C:\Users\ardhy\Projects\legacy-orbital-port\.venv\Scripts\python.exe -m unittest discover -s tests -v` | `0` | 26 passed |
-| **Ruff Linter** | `C:\Users\ardhy\.gemini\antigravity\brain\7b19fb5e-cc47-425f-9713-ee64d56c8136\scratch\qa-tools\qa-venv\Scripts\ruff.exe check .` | `0` | All checks passed (0 warnings/errors) |
-| **Mypy Type Checker** | `C:\Users\ardhy\.gemini\antigravity\brain\7b19fb5e-cc47-425f-9713-ee64d56c8136\scratch\qa-tools\qa-venv\Scripts\mypy.exe . --ignore-missing-imports` | `0` | Success: no issues found in 5 source files |
+| **Pytest + Coverage** | `python -m pytest --cov=. --cov-report=term-missing` | `0` | 26 passed, 99% total coverage |
+| **Unittest Discovery (CI)** | `python -m unittest discover -s tests -v` | `0` | 26 passed |
+| **Ruff Linter** | `ruff check .` | `0` | All checks passed (0 warnings/errors) |
+| **Mypy Type Checker** | `mypy . --ignore-missing-imports` | `0` | Success: no issues found in 5 source files |
 | **Cargo Unit Tests** | `cargo +stable-x86_64-pc-windows-gnu test` | `0` | 11 passed, 0 failed |
 | **Cargo Clippy** | `cargo clippy --all-targets -- -D warnings` | `0` | 0 warnings, 0 errors |

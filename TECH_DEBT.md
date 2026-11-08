@@ -9,6 +9,7 @@ Location: `verify_parity.py:429-448` and caller `verify_parity.py:517`.
 The referee already owns three worker threads, but invalid-input checks run all three languages and fourteen payloads serially. Parallelize across languages while preserving each language's payload order and deterministic report ordering. The optional default keeps direct callers compatible.
 
 ```diff
+diff --git a/verify_parity.py b/verify_parity.py
 --- a/verify_parity.py
 +++ b/verify_parity.py
 @@ -426,9 +426,10 @@
@@ -60,6 +61,7 @@ Location: `verify_parity.py:491-502` and `verify_parity.py:513-519`.
 Trajectory sampling repeats default-input states already present in the scenario results. The earlier proposal added a cache argument but never supplied it. This proposal includes both lookup and caller wiring. It caches only scenarios whose initial state, gm and dt match the trajectory defaults, preserving the independent baseline determinism and supplied-defect gates.
 
 ```diff
+diff --git a/verify_parity.py b/verify_parity.py
 --- a/verify_parity.py
 +++ b/verify_parity.py
 @@ -491,11 +491,14 @@
