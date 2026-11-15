@@ -22,7 +22,9 @@ jobs:
       - name: Install GNU Fortran and C++
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends gfortran g++
       - name: Output gate negative controls
-        run: python -m unittest discover -s tests -v
+        run: |
+          python -m pip install -r tools/requirements-plot.txt
+          python -m unittest discover -s tests -v
       - name: Compile and verify real executables
         run: python verify_parity.py --profile ${{ matrix.profile }} --report reports/ci-${{ matrix.os }}-${{ matrix.profile }}.json
       - uses: actions/upload-artifact@v4

@@ -18,6 +18,7 @@ Requirements: Python 3.10+, GNU Fortran, GCC C++ with C++20 support, and Rust 20
 The referee and solvers have no third-party package dependencies.
 
 ```sh
+python3 -m pip install -r tools/requirements-plot.txt
 python3 -m unittest discover -s tests -v
 python3 verify_parity.py
 python3 verify_parity.py --profile checked
