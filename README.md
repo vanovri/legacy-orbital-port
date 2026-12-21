@@ -54,7 +54,7 @@ python tools/plot_report.py reports/verification-optimized.json
   and approximately fourth-order convergence when halving the timestep.
 - Repeated/default-run agreement, malformed input and singularity rejection, and
   an executable negative control using the supplied integer-stage defect.
-- Ten unit tests attacking the referee's output shape, finite-number checks,
+- Twenty-six unit tests attacking the referee and native pipeline output shape, finite-number checks,
   threshold boundary, scaling, wrong units/sign, and deterministic scenario seed.
 
 The metric is `max_i(abs(reference_i - candidate_i) / max(1, abs(reference_i)))`.

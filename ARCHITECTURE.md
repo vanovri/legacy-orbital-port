@@ -38,5 +38,5 @@ sequenceDiagram
 
 ## 4. Verification
 ```powershell
-C:\Python314\python.exe -m pytest -q
+python -m pytest -q
 ```
